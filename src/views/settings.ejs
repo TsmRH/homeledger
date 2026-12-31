@@ -190,17 +190,24 @@
     <div class="field" style="flex:1;min-width:180px;margin:0">
       <input type="text" name="name" placeholder="令牌名称（如：小龙虾）" maxlength="30" required>
     </div>
+    <div class="field" style="margin:0;min-width:110px">
+      <select name="scopes" title="令牌权限">
+        <option value="read,write">读写</option>
+        <option value="read">只读</option>
+      </select>
+    </div>
     <button class="btn btn-primary" type="submit">生成新令牌</button>
   </form>
 
   <% if (apiTokens.length) { %>
     <div class="scroll-x">
       <table class="table responsive">
-        <thead><tr><th>名称</th><th>尾号</th><th>最近使用</th><th>创建时间</th><th></th></tr></thead>
+        <thead><tr><th>名称</th><th>权限</th><th>尾号</th><th>最近使用</th><th>创建时间</th><th></th></tr></thead>
         <tbody>
           <% for (const t of apiTokens) { %>
             <tr>
               <td><%= t.name %></td>
+              <td><%= (t.scopes || 'read,write').includes('write') ? '读写' : '只读' %></td>
               <td class="mono">…<%= t.token_tail %></td>
               <td><%= t.last_used_at ? helpers.fmtDateTime(t.last_used_at) : '从未使用' %></td>
               <td><%= helpers.fmtDateTime(t.created_at) %></td>
@@ -221,16 +228,23 @@
 
   <div class="divider"></div>
   <div class="tiny muted mono" style="line-height:1.9">
-    # 连通测试<br>
+    # 连通测试（返回 api_version / scopes / role）<br>
     curl http://127.0.0.1:5111/api/open/ping -H "Authorization: Bearer hl_xxxx"<br>
-    # 发截图 / 文字自动记账（confirm=true 直接入库）<br>
+    # 文本 / 截图自动记账（confirm=true 直接入库；false 返回 draft_token）<br>
     curl -X POST http://127.0.0.1:5111/api/open/ai/bill -H "Authorization: Bearer hl_xxxx" \<br>
-    &nbsp;&nbsp;-H "Content-Type: application/json" \<br>
-    &nbsp;&nbsp;-d '{"images":["data:image/png;base64,…"],"confirm":true}'<br>
+    &nbsp;&nbsp;-H "Content-Type: application/json" -d '{"text":"午饭 35","confirm":true}'<br>
     # 直接记一笔<br>
     curl -X POST http://127.0.0.1:5111/api/open/transactions -H "Authorization: Bearer hl_xxxx" \<br>
     &nbsp;&nbsp;-H "Content-Type: application/json" \<br>
-    &nbsp;&nbsp;-d '{"type":"expense","amount":88,"category":"餐饮","account":"微信零钱","merchant":"肯德基","note":"晚餐"}'
+    &nbsp;&nbsp;-d '{"type":"expense","amount":88,"category":"餐饮","account":"微信钱包","merchant":"肯德基","note":"晚餐"}'<br>
+    # 本月收支汇总 / 搜索账目（v2）<br>
+    curl "http://127.0.0.1:5111/api/open/summary" -H "Authorization: Bearer hl_xxxx"<br>
+    curl "http://127.0.0.1:5111/api/open/transactions?q=午餐&amp;limit=10" -H "Authorization: Bearer hl_xxxx"<br>
+    # 上传收据图片（二进制；可带 ?txn_id=123 直接关联）<br>
+    curl -X POST "http://127.0.0.1:5111/api/open/attachments" -H "Authorization: Bearer hl_xxxx" \<br>
+    &nbsp;&nbsp;-H "Content-Type: image/png" --data-binary @receipt.png<br>
+    # MCP 端点（DSH / Claude Desktop 等）：POST /api/open/mcp，传输 streamable-http，同样的 Bearer 令牌<br>
+    # 更多端点见 README「开放 API」一节；写入接口支持 Idempotency-Key，只读令牌不能写入
   </div>
 </div>
 

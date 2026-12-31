@@ -62,7 +62,7 @@ router.get('/settings', auth.requireLogin, (req, res) => {
     newToken,
     admin: adminData,
     apiTokens: all(
-      `SELECT id, name, token_tail, last_used_at, created_at FROM api_tokens
+      `SELECT id, name, token_tail, scopes, last_used_at, created_at FROM api_tokens
        WHERE user_id = ? AND revoked_at IS NULL ORDER BY id DESC`,
       res.locals.user.id
     ),
@@ -92,12 +92,13 @@ function hashToken(plain) {
 router.post('/settings/api-tokens', auth.requireLogin, (req, res) => {
   const name = String(req.body.name || '').trim().slice(0, 30) || 'API 令牌';
   const plain = 'hl_' + crypto.randomBytes(24).toString('base64url');
+  const scopes = String(req.body.scopes || '').trim() === 'read' ? 'read' : 'read,write';
   run(
-    `INSERT INTO api_tokens (user_id, ledger_id, name, token_hash, token_tail, created_at)
-     VALUES (?,?,?,?,?,?)`,
+    `INSERT INTO api_tokens (user_id, ledger_id, name, token_hash, token_tail, scopes, created_at)
+     VALUES (?,?,?,?,?,?,?)`,
     res.locals.user.id,
     res.locals.ledger ? Number(res.locals.ledger.id) : null,
-    name, hashToken(plain), plain.slice(-4), nowStr()
+    name, hashToken(plain), plain.slice(-4), scopes, nowStr()
   );
   auth.audit(req, 'api.token.create', { entity: 'api_token', detail: `创建令牌「${name}」` });
   // 明文只在下一次渲染中通过专用卡片展示一次（库里只存摘要）

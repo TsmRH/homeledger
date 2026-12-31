@@ -395,6 +395,26 @@ CREATE TABLE IF NOT EXISTS api_tokens (
   revoked_at   TEXT,
   created_at   TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS ai_drafts (
+  token       TEXT PRIMARY KEY,
+  ledger_id   INTEGER NOT NULL,
+  user_id     INTEGER NOT NULL,
+  payload     TEXT NOT NULL,
+  created_at  TEXT NOT NULL,
+  expires_at  TEXT NOT NULL,
+  consumed_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS api_idempotency (
+  ledger_id  INTEGER NOT NULL,
+  token_id   INTEGER NOT NULL,
+  key        TEXT NOT NULL,
+  status     INTEGER NOT NULL,
+  body       TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (ledger_id, token_id, key)
+);
 `);
 
 /* ----------------------------- 增量迁移（幂等） ----------------------------- */
@@ -415,6 +435,7 @@ const migrated = [];
 if (ensureColumn('transactions', 'subscription_id', 'INTEGER')) migrated.push('transactions.subscription_id');
 if (ensureColumn('users', 'avatar_path', 'TEXT')) migrated.push('users.avatar_path');
 if (ensureColumn('users', 'avatar_ver', 'INTEGER')) migrated.push('users.avatar_ver');
+if (ensureColumn('api_tokens', 'scopes', "TEXT NOT NULL DEFAULT 'read,write'")) migrated.push('api_tokens.scopes');
 if (migrated.length) console.log(`[db] 已补齐字段：${migrated.join('、')}`);
 // 订阅扣费生成的流水按订阅维度回查（必须在 ensureColumn 之后建索引）
 db.exec('CREATE INDEX IF NOT EXISTS idx_txn_subscription ON transactions(subscription_id);');
@@ -691,6 +712,10 @@ function init() {
   initialized = true;
   // 清理过期会话
   run('DELETE FROM sessions WHERE expires_at < ?', Date.now());
+  // 清理 24h 前的幂等缓存与过期草稿
+  const cutoff = nowStr(new Date(Date.now() - 24 * 3600 * 1000));
+  run('DELETE FROM api_idempotency WHERE created_at < ?', cutoff);
+  run('DELETE FROM ai_drafts WHERE expires_at < ?', cutoff);
 }
 
 module.exports = {

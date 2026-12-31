@@ -60,10 +60,10 @@ app.set('trust proxy', true);
 app.set('view engine', 'ejs');
 app.set('views', path.join(ROOT, 'src', 'views'));
 
-app.use(express.urlencoded({ extended: false, limit: '30mb' }));
-app.use(express.json({ limit: '30mb' }));
+// 账单图片走 base64 dataURL（6 张 × 8MB 原始 ≈ 64MB 文本），上限放到 64MB
+app.use(express.urlencoded({ extended: false, limit: '64mb' }));
+app.use(express.json({ limit: '64mb' }));
 app.use('/static', express.static(path.join(ROOT, 'public'), { maxAge: '7d' }));
-app.use('/uploads', express.static(path.join(db.DATA_DIR, 'uploads'), { maxAge: '30d' }));
 
 app.use(
   session({
@@ -81,6 +81,21 @@ app.use(
     },
   })
 );
+
+/* ------------------------------- 上传附件鉴权 ------------------------------- */
+// 账单截图（金额/商户等敏感信息）：需网页登录会话，或开放 API Bearer 令牌；
+// 外部机器人/脚本请优先使用 GET /api/open/attachments/:id（带令牌，按账本隔离）。
+app.use('/uploads', (req, res, next) => {
+  if (req.session && req.session.userId) return next();
+  const m = /^Bearer\s+(.+)$/i.exec(String(req.headers.authorization || ''));
+  if (m) {
+    const hash = require('node:crypto').createHash('sha256').update(m[1].trim()).digest('hex');
+    const row = db.get('SELECT id FROM api_tokens WHERE token_hash = ? AND revoked_at IS NULL', hash);
+    if (row) return next();
+  }
+  return res.status(401).type('text/plain').send('Unauthorized');
+});
+app.use('/uploads', express.static(path.join(db.DATA_DIR, 'uploads'), { maxAge: '30d' }));
 
 /* --------------------------------- 全局上下文 -------------------------------- */
 
@@ -191,10 +206,16 @@ app.use((req, res) => {
 });
 
 app.use((err, req, res, _next) => {
+  if (err && (err.type === 'entity.too.large' || err.status === 413)) {
+    if (req.path.startsWith('/api/') || (req.headers.accept || '').includes('application/json') || req.xhr) {
+      return res.status(413).json({ ok: false, code: 'PAYLOAD_TOO_LARGE', error: '请求体过大（上限 64MB）' });
+    }
+    return res.status(413).type('text/plain').send('请求体过大（上限 64MB）');
+  }
   console.error('[error]', err);
   const message = err?.message || '服务器内部错误';
-  if ((req.headers.accept || '').includes('application/json') || req.xhr) {
-    return res.status(500).json({ ok: false, error: message });
+  if (req.path.startsWith('/api/') || (req.headers.accept || '').includes('application/json') || req.xhr) {
+    return res.status(500).json({ ok: false, code: 'INTERNAL_ERROR', error: message });
   }
   res.status(500).render('error', { title: '出错了', message });
 });

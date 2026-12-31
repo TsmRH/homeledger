@@ -82,8 +82,8 @@ function audit(req, action, { entity = null, entityId = null, detail = null, led
   try {
     run(
       'INSERT INTO audit_logs (user_id, ledger_id, action, entity, entity_id, detail, ip, ua, created_at) VALUES (?,?,?,?,?,?,?,?,?)',
-      req?.session?.userId ?? null,
-      ledgerId ?? req?.session?.ledgerId ?? null,
+      req?.session?.userId ?? req?.openAuth?.userId ?? null,
+      ledgerId ?? req?.session?.ledgerId ?? req?.openAuth?.ledgerId ?? null,
       action, entity, entityId,
       detail ? String(detail).slice(0, 500) : null,
       req?.ip || req?.headers?.['x-forwarded-for'] || null,
