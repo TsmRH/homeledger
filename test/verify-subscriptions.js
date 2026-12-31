@@ -250,17 +250,21 @@ const csrfOf = (html) => (html.match(/name="_csrf"\s+value="([^"]+)"/) || [])[1]
   check('侧边栏出现「订阅扣费」入口', r.text.includes('href="/subscriptions"'));
   const csrf = csrfOf(r.text);
 
-  /* 新建：年付订阅（月均应被摊平） */
+  /* 新建：年付订阅（月均应被摊平）。日期取相对今天 +60 天，避免月末/跨年时 next_charge_at 被自动顺延导致断言失效 */
+  const yearlyNext = shift(60);
+  const [, yearlyMonth, yearlyDay] = yearlyNext.split('-');
   const created = await req('POST', '/subscriptions', { form: {
     _csrf: csrf, name: 'Adobe 全家桶', icon: '🎨', plan: '摄影计划', amount: '888.00', currency: 'CNY',
-    cycle: 'yearly', cycle_n: '1', anchor_month: '11', anchor_day: '20', next_charge_at: '2026-11-20',
+    cycle: 'yearly', cycle_n: '1',
+    anchor_month: String(Number(yearlyMonth)), anchor_day: String(Number(yearlyDay)),
+    next_charge_at: yearlyNext,
     status: 'active', reminder_days: '5', auto_renew: '1', note: '年付比月付便宜',
   } });
   check('新建年付订阅', created.status === 302, `HTTP ${created.status}`);
   r = await req('GET', '/subscriptions');
   check('列表出现新订阅', r.text.includes('Adobe 全家桶'));
   check('年付按 1/12 摊平显示月均', r.text.includes('月均') && /74\.00/.test(r.text), '期望月均 ¥74.00');
-  check('展示「每年 / 年付月份」信息', /2026-11-20/.test(r.text));
+  check('展示「每年 / 年付月份」信息', r.text.includes(yearlyNext), `期望出现 ${yearlyNext}`);
   const idAdobe = (r.text.match(/\/subscriptions\/(\d+)\/charge/) || [])[1];
   check('取到订阅 id', !!idAdobe, String(idAdobe));
 
