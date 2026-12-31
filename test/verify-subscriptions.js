@@ -173,6 +173,10 @@ db.run(
   "INSERT INTO budgets (ledger_id, name, scope, period, amount_cents, currency, alert_pct, is_active, created_at) VALUES (?,?,'overall','monthly',?, 'CNY', 50, 1, ?)",
   ledgerId, '去重测试预算', 100, db.nowStr()
 );
+// 月初/跨月时之前的订阅流水可能落在上个月，这里补一笔当天的支出，保证本期预算用量达到预警线（不依赖当天是几号）
+require('../src/lib/txn').createTransaction(ledgerId, uid, {
+  type: 'expense', amount_cents: 60, account_id: accountId, txn_date: today, note: '预算预警测试',
+});
 const alert1 = sched.checkBudgets();
 const alert2 = sched.checkBudgets();
 check('预算预警重复执行不产生重复通知', alert1 >= 1 && alert2 === 0, `第一次 ${alert1} 条 / 第二次 ${alert2} 条`);
