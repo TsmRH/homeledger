@@ -1,5 +1,9 @@
 # 📒 家账簿 HomeLedger
 
+> **Fork 说明**：本仓库是 [sucraft-hub/homeledger](https://github.com/sucraft-hub/homeledger) 的 fork，由 [TsmRH](https://github.com/TsmRH) 维护。
+> 原项目作者：**蘇先生**（GitHub: [sucraft-hub](https://github.com/sucraft-hub)），原始设计、代码与文档版权归原作者所有。
+> 本 fork 在原项目基础上继续维护并追加改动，改动摘要见文末「Fork 变更与致谢」。
+
 **自托管的家庭记账系统**：网页手动记账 + AI 截图/文本自动记账 + 开放 API 对接聊天机器人，所有账目数据都留在你自己的 NAS / 服务器上。
 
 - **全类型记账**：支出 / 收入 / 转账 / 借贷 / 投资 / 报销 / 退款等 14 种交易类型、10 种账户、209 个内置分类，支持多币种与 AA 分账
@@ -64,7 +68,7 @@ docker run -d --name homeledger --restart unless-stopped -p 5111:5111 \
 ### 方式 C：从源码构建（不想用预构建镜像）
 
 ```bash
-git clone https://github.com/sucraft-hub/homeledger.git && cd homeledger
+git clone https://github.com/TsmRH/homeledger.git && cd homeledger
 docker compose up -d          # 仓库自带 docker-compose.yml（build: . 本地构建）
 ```
 
@@ -433,3 +437,17 @@ DATA_DIR=/path/to/data node scripts/reset-password.js admin "新密码"
 
 **Q：数据存在哪？会丢吗？**
 全部在 `data/` 目录。只要这个目录在，账就不会丢。所以**务必定期备份它**。
+
+---
+
+## 十、Fork 变更与致谢
+
+- **原项目**：[sucraft-hub/homeledger](https://github.com/sucraft-hub/homeledger)（作者：蘇先生 / [sucraft-hub](https://github.com/sucraft-hub)）
+- **本 fork**：[TsmRH/homeledger](https://github.com/TsmRH/homeledger)（维护者：[TsmRH](https://github.com/TsmRH)）
+- **本 fork 改动摘要**（详见 git 历史）：
+  - 宽屏下内容区居中显示（`public/css/app.css`）
+  - 开放 API v2：交易查询/统计/修改/删除/批量、AI 草稿令牌与 `draft_token` 确认、幂等键、令牌 `scopes` 与只读角色校验、附件上传与关联、规划类数据读写、限流、审计归属修复、`/uploads` 访问鉴权
+  - 内置 MCP 端点 `/api/open/mcp`（39 个工具），供 DSH 等 MCP 客户端使用
+  - 修复：周期账单 payload 解析、借贷/储蓄生成流水缺账户时的 500、`reimbursable=no` 过滤、幂等键按接口隔离
+  - 回归测试：修复日期敏感用例（年付日期、预算预警）
+- 原项目的 Docker 镜像（`ghcr.io/sucraft-hub/homeledger`）与 fnOS 安装包仍由原项目发布，**不含本 fork 改动**；使用本 fork 改动请从源码运行（`npm start`）或自行构建镜像。
