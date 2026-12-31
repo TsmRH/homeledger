@@ -86,6 +86,7 @@ function buildWhere(ledgerId, f = {}) {
   }
   if (f.reimbursable === 'yes') where.push('t.is_reimbursable = 1 AND t.reimbursed_at IS NULL');
   if (f.reimbursable === 'done') where.push('t.is_reimbursable = 1 AND t.reimbursed_at IS NOT NULL');
+  if (f.reimbursable === 'no') where.push('t.is_reimbursable = 0');
   return { sql: where.join(' AND '), params };
 }
 

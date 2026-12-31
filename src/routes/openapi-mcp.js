@@ -130,7 +130,7 @@ const TOOLS = [
         q: str('关键字（备注/商家/分类/账户）'),
         min_amount: num('最小金额（元）'),
         max_amount: num('最大金额（元）'),
-        reimbursable: str('报销状态：yes 待报销 / done 已报销'),
+        reimbursable: str('报销状态：yes 待报销 / done 已报销 / no 未标记报销'),
         sort: str('排序：date_desc（默认）/ date_asc / amount_desc / amount_asc'),
         limit: num('每页条数，默认 20，最大 200'),
         page: num('页码，默认 1'),

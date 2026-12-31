@@ -123,8 +123,10 @@ function rateLimit(req, res, next) {
 function idempotency(req, res, next) {
   if (!['POST', 'PATCH', 'PUT', 'DELETE'].includes(req.method)) return next();
   if (req.path === '/mcp' || req.path.startsWith('/mcp/')) return next();
-  const key = String(req.headers['idempotency-key'] || '').trim().slice(0, 128);
-  if (!key) return next();
+  const rawKey = String(req.headers['idempotency-key'] || '').trim().slice(0, 128);
+  if (!rawKey) return next();
+  // 幂等键按「方法 + 完整路径（含查询串）」隔离，避免不同接口复用同一 key 时重放错误响应
+  const key = `${req.method} ${req.originalUrl || req.url}::${rawKey}`.slice(0, 260);
   const { ledgerId, tokenId } = req.openAuth;
   const hit = get(
     'SELECT status, body FROM api_idempotency WHERE ledger_id = ? AND token_id = ? AND key = ?',
@@ -485,7 +487,7 @@ router.get('/transactions', (req, res) => {
     if (q.min_amount !== undefined && q.min_amount !== '') f.minCents = Math.max(0, Math.round(Number(q.min_amount) * 100) || 0);
     if (q.max_amount !== undefined && q.max_amount !== '') f.maxCents = Math.max(0, Math.round(Number(q.max_amount) * 100) || 0);
     if (['yes', 'done', 'no'].includes(String(q.reimbursable))) {
-      f.reimbursable = q.reimbursable === 'no' ? '' : String(q.reimbursable);
+      f.reimbursable = String(q.reimbursable);
     }
     f.sort = ['date_desc', 'date_asc', 'amount_desc', 'amount_asc'].includes(String(q.sort)) ? String(q.sort) : 'date_desc';
     f.page = Math.max(1, Number(q.page) || 1);

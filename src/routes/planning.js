@@ -258,15 +258,20 @@ router.post('/debts', auth.requireLogin, auth.requireLedgerWrite, (req, res) => 
   if (!counterparty || !amount) { res.flash('error', '请填写对方名称与金额'); return res.redirect('/debts'); }
 
   if (req.body.create_txn) {
-    txn.createTransaction(ledgerId, req.session.userId, {
-      type: direction === 'receivable' ? 'lend' : 'borrow',
-      amount_cents: amount,
-      account_id: req.body.account_id || null,
-      txn_date: req.body.date || todayStr(),
-      merchant: counterparty,
-      note: req.body.note || (direction === 'receivable' ? '借出' : '借入'),
-      source: 'manual',
-    });
+    try {
+      txn.createTransaction(ledgerId, req.session.userId, {
+        type: direction === 'receivable' ? 'lend' : 'borrow',
+        amount_cents: amount,
+        account_id: req.body.account_id || null,
+        txn_date: req.body.date || todayStr(),
+        merchant: counterparty,
+        note: req.body.note || (direction === 'receivable' ? '借出' : '借入'),
+        source: 'manual',
+      });
+    } catch (e) {
+      res.flash('error', `生成流水失败：${e.message}`);
+      return res.redirect('/debts');
+    }
     res.flash('success', '已记一笔并同步到借贷台账');
     return res.redirect('/debts');
   }
@@ -290,15 +295,20 @@ router.post('/debts/:id/settle', auth.requireLogin, auth.requireLedgerWrite, (re
   const amount = Math.min(u.parseAmountToCents(req.body.amount) || Number(d.balance_cents), Number(d.balance_cents));
   if (!amount) { res.flash('error', '金额无效'); return res.redirect('/debts'); }
 
-  txn.createTransaction(ledgerId, req.session.userId, {
-    type: d.direction === 'receivable' ? 'repay_receive' : 'repay_pay',
-    amount_cents: amount,
-    account_id: req.body.account_id || d.account_id,
-    txn_date: req.body.date || todayStr(),
-    merchant: d.counterparty,
-    note: (d.direction === 'receivable' ? '收回借款 · ' : '偿还借款 · ') + d.counterparty,
-    source: 'manual',
-  });
+  try {
+    txn.createTransaction(ledgerId, req.session.userId, {
+      type: d.direction === 'receivable' ? 'repay_receive' : 'repay_pay',
+      amount_cents: amount,
+      account_id: req.body.account_id || d.account_id,
+      txn_date: req.body.date || todayStr(),
+      merchant: d.counterparty,
+      note: (d.direction === 'receivable' ? '收回借款 · ' : '偿还借款 · ') + d.counterparty,
+      source: 'manual',
+    });
+  } catch (e) {
+    res.flash('error', `核销失败：${e.message}`);
+    return res.redirect('/debts');
+  }
   // 优先核销手工台账
   const newBalance = Math.max(0, Number(d.balance_cents) - amount);
   if (d.note !== '系统自动汇总') {
@@ -366,17 +376,27 @@ router.post('/goals/:id/deposit', auth.requireLogin, auth.requireLedgerWrite, (r
   if (!delta) { res.flash('error', '请填写金额（取出请填负数）'); return res.redirect('/goals'); }
   const saved = Math.max(0, Number(g.saved_cents) + delta);
   const status = saved >= Number(g.target_cents) ? 'done' : 'active';
-  run('UPDATE goals SET saved_cents = ?, status = ? WHERE id = ?', saved, status, g.id);
   if (req.body.create_txn) {
-    txn.createTransaction(ledgerId, req.session.userId, {
-      type: delta > 0 ? 'expense' : 'income',
-      amount_cents: Math.abs(delta),
-      account_id: req.body.account_id || g.account_id || null,
-      txn_date: todayStr(),
-      note: `储蓄目标「${g.name}」${delta > 0 ? '存入' : '取出'}`,
-      source: 'manual',
-    });
+    const accountId = req.body.account_id || g.account_id || null;
+    if (!accountId) {
+      res.flash('error', '生成流水需要先选择账户（或先给目标绑定账户）');
+      return res.redirect('/goals');
+    }
+    try {
+      txn.createTransaction(ledgerId, req.session.userId, {
+        type: delta > 0 ? 'expense' : 'income',
+        amount_cents: Math.abs(delta),
+        account_id: accountId,
+        txn_date: todayStr(),
+        note: `储蓄目标「${g.name}」${delta > 0 ? '存入' : '取出'}`,
+        source: 'manual',
+      });
+    } catch (e) {
+      res.flash('error', `生成流水失败：${e.message}`);
+      return res.redirect('/goals');
+    }
   }
+  run('UPDATE goals SET saved_cents = ?, status = ? WHERE id = ?', saved, status, g.id);
   if (status === 'done') {
     for (const uid of auth.ledgerWriterIds(ledgerId)) {
       auth.notify(uid, { kind: 'success', ledgerId, title: `🎉 储蓄目标达成：${g.name}`, link: '/goals' });
