@@ -230,15 +230,77 @@ curl -s "$BASE_URL/models" -H "Authorization: Bearer $API_KEY"
 
 **③ 开聊天**：发一张支付截图说"记一下"，或直接说"午饭 35 元"，小龙虾会调 API 自动记账并汇报。
 
-开放 API 一览（鉴权均为 `Authorization: Bearer <令牌>`）：
+开放 API（v2）一览，鉴权均为 `Authorization: Bearer <令牌>`：
+
+**记账 / 识别**
 
 | 接口 | 用途 |
 | --- | --- |
-| `GET /api/open/ping` | 连通测试，返回账本与用户 |
-| `POST /api/open/transactions` | 直接记一笔（支持中文类型、按名称解析分类/账户、缺账户自动创建） |
-| `POST /api/open/ai/bill` | 截图 / 文字识别记账；`confirm:false` 返回草稿，`confirm:true` 直接入库 |
-| `GET /api/open/transactions/recent?limit=10` | 最近记账（每笔含 `images`：已关联的账单截图） |
-| `GET /api/open/attachments/:id` | 取回某张账单截图（也可直接访问网页端的 `/uploads/...`） |
+| `POST /api/open/transactions` | 直接记一笔（中文类型别名、按名称解析分类/账户、`create_accounts` 控制自动建账户；外币按 `exchange_rates` 自动取汇率） |
+| `POST /api/open/transactions/batch` | 批量记多笔（最多 100，逐条返回错误） |
+| `POST /api/open/ai/bill` | 截图 / 文字识别记账；`confirm:false` 返回草稿 + `draft_token`（30 分钟有效），`confirm:true` 直接入库 |
+| `POST /api/open/ai/bill/confirm` | 按 `draft_token` 确认草稿入库（可传 `items` 修改草稿） |
+
+**查账 / 改账**
+
+| 接口 | 用途 |
+| --- | --- |
+| `GET /api/open/transactions` | 列表 + 筛选（`from/to/month/type/kind/category/account/q/min_amount/max_amount/reimbursable/sort`）+ 分页 + 收支小计 |
+| `GET /api/open/transactions/:id` | 单笔详情（含标签、已关联截图） |
+| `PATCH /api/open/transactions/:id` | 修改部分字段（分类/账户/金额/备注/商家/日期/类型/标签/报销标记） |
+| `DELETE /api/open/transactions/:id` | 软删除 |
+| `POST /api/open/transactions/:id/reimburse` | 把「待报销」记录标记为已报销 |
+| `GET /api/open/transactions/recent?limit=10` | 最近记账（每笔含 `images`） |
+| `GET /api/open/attachments/:id` | 取回某张账单截图 |
+
+**统计 / 基础数据 / 规划**
+
+| 接口 | 用途 |
+| --- | --- |
+| `GET /api/open/summary` | 区间收支汇总（收入/支出/结余/笔数/日均），缺省当月 |
+| `GET /api/open/stats/categories` | 分类构成（金额/占比/笔数） |
+| `GET /api/open/stats/trend?months=6` | 月度趋势 |
+| `GET /api/open/stats/members` | 按成员聚合 |
+| `GET /api/open/accounts` | 账户 + 余额 + 净资产 |
+| `GET /api/open/categories` | 分类树/路径（记账前确认分类名用） |
+| `GET /api/open/budgets` · `/subscriptions` · `/debts` · `/goals` · `/recurring` | 预算进度、订阅、借贷、储蓄目标、周期账单列表 |
+| `GET /api/open/members` · `/stats/daily` | 成员列表、按日收支汇总 |
+
+**写操作（基础数据 / 规划）**
+
+| 接口 | 用途 |
+| --- | --- |
+| `POST/PATCH /api/open/accounts[/:id]` | 新建/修改账户（类型、初始余额、额度、账单日、归档等） |
+| `POST/PATCH /api/open/categories[/:id]` | 新建/修改自定义分类（支持父子分类） |
+| `POST/PATCH /api/open/budgets[/:id]` | 新建/修改预算（总额 / 分类 / 账户，月/周/年/自定义周期） |
+| `POST/PATCH /api/open/goals[/:id]` · `POST /api/open/goals/:id/deposit` | 新建/修改储蓄目标、存入/取出（可同时生成流水） |
+| `POST/PATCH /api/open/subscriptions[/:id]` | 新建/修改订阅扣费（周期、下次扣费日、自动记账等） |
+| `POST/PATCH /api/open/recurring[/:id]` | 新建/修改周期账单规则（items 条目数组） |
+
+**附件 / 收据归档**
+
+| 接口 | 用途 |
+| --- | --- |
+| `POST /api/open/attachments` | 上传图片：`Content-Type: image/*` 直接传二进制，或 JSON `{ data_url }`；可带 `txn_id` 直接关联交易 |
+| `POST /api/open/transactions/:id/attachments` | 把已上传附件（`attachment_id` / `attachment_ids`）关联到交易 |
+| `POST /api/open/ai/bill` | 支持传 `attachment_ids`（已上传附件 id）代替 dataURL；识别成功后才保存新图，不再产生孤儿图片 |
+
+**约定与安全**
+
+- 返回：成功 `{ "ok": true, ... }`；失败 `{ "ok": false, "code": "ERROR_CODE", "error": "..." }`（HTTP 状态码语义正确）
+- 写入接口支持 `Idempotency-Key` 请求头：24 小时内相同 key 重放首次结果（防重试重复记账）
+- 令牌有两种权限：`读写` / `只读`（`scopes=read`）；只读令牌所有写接口返回 403
+- 角色校验：账本内 `只读` 成员即使持读写令牌也不能写；未被加入账本的用户令牌直接 403
+- 限流：每令牌 120 次/分钟（可用环境变量 `OPEN_API_RATE_LIMIT` 调整）
+- 审计：所有开放 API 调用记入审计日志并归属到令牌所属用户
+- 账单截图 `/uploads/...` 现在需要网页登录会话或有效 `Authorization: Bearer` 令牌才能访问（原先免鉴权）；外部机器人请用 `GET /api/open/attachments/:id`
+
+**MCP 端点（DSH / Claude Desktop 等 MCP 客户端）**
+
+- `POST /api/open/mcp`：Streamable HTTP，JSON-RPC 2.0，鉴权沿用同一 Bearer 令牌（不支持的 GET 返回 405）。
+- 暴露 39 个工具，覆盖：记账/识别（`add_transaction`、`add_transactions_batch`、`add_bill_from_text`、`add_bill_from_image`、`confirm_bill_draft`）、查改（`list_transactions`、`get_transaction`、`update_transaction`、`delete_transaction`、`mark_transaction_reimbursed`、`list_recent_transactions`）、统计（`get_summary`、`get_category_breakdown`、`get_trend`、`get_daily`）、基础与规划读写（`list_accounts` / `create_account` / `update_account`、`list_categories` / `create_category` / `update_category`、`list_budgets` / `create_budget` / `update_budget`、`list_goals` / `create_goal` / `update_goal` / `deposit_to_goal`、`list_subscriptions` / `create_subscription` / `update_subscription`、`list_recurring` / `create_recurring` / `update_recurring`、`list_debts`、`list_members`）、附件（`upload_attachment`、`attach_image_to_transaction`、`get_attachment`）。
+- 写入类工具支持可选 `idempotency_key` 参数（对应 `Idempotency-Key` 请求头）。
+- 在 MCP 客户端里配置 `streamable-http` + `url: http://<地址>:5111/api/open/mcp` + `Authorization: Bearer <令牌>` 即可使用。
 
 **账单截图会随记录一起存档。** `confirm:true` 入库时，发来的图片会保存到附件库并关联到这批记录上
 （一图一笔则一一对应，否则整组图挂在第一笔），响应里给出对应关系：
