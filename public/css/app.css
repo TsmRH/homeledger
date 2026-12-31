@@ -203,7 +203,7 @@ svg { vertical-align: middle; }
   .user-menu-btn { padding: 3px; border-radius: 50%; }
 }
 
-.content { padding: 20px 22px 96px; max-width: 1240px; width: 100%; }
+.content { padding: 20px 22px 96px; max-width: 1240px; width: 100%; margin-inline: auto; }
 
 .mobile-nav { display: none; }
 
