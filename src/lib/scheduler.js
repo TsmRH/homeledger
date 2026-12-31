@@ -44,7 +44,7 @@ function runDueRecurring(today = todayStr()) {
   for (const rule of rules) {
     let payload;
     try { payload = JSON.parse(rule.payload); } catch { continue; }
-    const items = Array.isArray(payload) ? payload : [payload];
+    const items = Array.isArray(payload) ? payload : (payload && Array.isArray(payload.items) ? payload.items : [payload]);
     tx(() => {
       for (const p of items) {
         const amount = Math.abs(Number(p.amount_cents) || 0);
